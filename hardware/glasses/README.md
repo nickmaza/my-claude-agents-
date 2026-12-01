@@ -69,7 +69,13 @@ What was changed from the Meshy model (`meshy/meshy_source.stl`):
 - arm sockets (4.25 × 8.25 mm, 12 mm deep, 7° outward) and filament-pin holes added to both
   corners, because the Meshy corner blocks were too thin to hold an arm
 
-Print it front face down (57 × 140 × 20 mm). The nose pads may need supports.
+`stl/arm_meshy.stl` is the Meshy arm, scaled to the same 4 × 8 mm section as `arm.stl` with an
+exact front tenon and pin hole, so it fits both frames and the Pi tray (print 2, on its side).
+Its strap slot is only about 5 × 3 mm, too small for a flat elastic band, so use an eyewear
+retainer strap with rubber end loops that slide over the arm tips. Redo with
+`python meshy_arm.py path/to/arm.stl`.
+
+Print the frame front face down (57 × 140 × 20 mm). The nose pads may need supports.
 To redo the edits on a new Meshy export: `python meshy_frame.py path/to/model.stl`
 (needs `pip install trimesh manifold3d`).
 
