@@ -45,7 +45,7 @@ STRAP_SLOT = (2.8, 11.0)                   # for a 10-12 mm elastic strap
 
 # ---- camera: Raspberry Pi Camera Module 3 (Wide) board 25 x 24 x 1 ------------------
 CAM_W, CAM_H = 25.0, 24.0
-CAM_Y0 = 13.0                              # board bottom edge height
+CAM_Y0 = 17.5                              # board bottom edge height
 CAM_BACK_SPACE = 3.0                       # room for parts on the back of the board
 CAM_LID_T = 1.6
 LENS_WIN = (14.0, 18.0)                    # through-hole for the lens (generous)
@@ -92,16 +92,18 @@ def frame():
 
     body = rrect(-LENS_CX, 0, LENS_W + 2 * RIM, LENS_H + 2 * RIM, LENS_R + RIM, 0, T)
     body = body.union(rrect(LENS_CX, 0, LENS_W + 2 * RIM, LENS_H + 2 * RIM, LENS_R + RIM, 0, T))
-    body = body.union(box(-12, 12, 8, 24, 0, T))                         # bridge bar
-    body = body.union(rrect(0, 24, 34, 32, 6, 0, T))                       # brow camera pod
-    for s in (-1, 1):
-        body = body.union(rrect(s * (END_X0 + END_X1) / 2, 6, END_X1 - END_X0, 24, 4, 0, T))
+    body = body.union(box(-END_X1, END_X1, 12, 24, 0, T))                # flat brow bar
+    body = body.union(box(-12, 12, 8, 24, 0, T))                         # bridge
+    body = body.union(rrect(0, CAM_Y0 + CAM_H / 2, 34, 32, 5, 0, T))      # camera pod on top
+    for s in (-1, 1):                                                    # chunky corner blocks
+        body = body.union(rrect(s * (END_X0 + END_X1) / 2, 10, END_X1 - END_X0, 28, 2, 0, T))
 
     for s in (-1, 1):
         opening = rrect(s * LENS_CX, 0, LENS_W, LENS_H, LENS_R, *depth)
         opening = opening.cut(prism(nose_band, *depth))
         body = body.cut(opening)
     body = body.cut(prism(nose, *depth))
+    body = body.cut(prism([(-5, 11.5), (5, 11.5), (7, 15), (-7, 15)], *depth))  # double bridge
 
     # camera pocket behind the brow: board rests on the frame's back face, lens pokes through
     hx = CAM_W / 2 + 0.2
