@@ -54,6 +54,25 @@ Printed parts weigh about 50 g in PETG.
    the nose rest on. Swap in S or L if it sits too high or too low.
 7. **Strap.** Thread the elastic through both arm tips and adjust it so the glasses are snug.
 
+## Meshy frame (alternative front)
+
+`stl/frame_meshy.stl` is the frame designed in Meshy, edited to work with the parts above.
+Print it instead of `frame.stl`; everything else is the same, except that it has built-in nose pads,
+so you don't need a `nose_*.stl`.
+
+![meshy preview](preview_meshy.png)
+
+What was changed from the Meshy model (`meshy/meshy_source.stl`):
+- scaled to 140 mm wide
+- the small camera box was replaced by a pod holding the Camera Module 3 Wide: a 25.4 × 24.4 mm
+  pocket open at the back, a 2 mm front wall, and a 14 × 18 mm lens window
+- arm sockets (4.25 × 8.25 mm, 12 mm deep, 7° outward) and filament-pin holes added to both
+  corners, because the Meshy corner blocks were too thin to hold an arm
+
+Print it front face down (57 × 140 × 20 mm). The nose pads may need supports.
+To redo the edits on a new Meshy export: `python meshy_frame.py path/to/model.stl`
+(needs `pip install trimesh manifold3d`).
+
 ## Change the design
 
 All sizes are parameters at the top of `glasses.py` (frame width, arm length, splay, camera
