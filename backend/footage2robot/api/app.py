@@ -18,7 +18,9 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
+from ..calibrate import DEFAULT_FOV_DEG
 from ..dataset import ACTION_MODES
+from ..egocentric import BODY_ONLY, GLASSES_FOV_DEG
 from ..export import FORMATS
 from ..pipeline import PipelineConfig, apply_edits
 from ..retarget import EMBODIMENTS, GENERIC_EMBODIMENTS
@@ -41,7 +43,7 @@ _ID = re.compile(r"^[0-9a-f]{12}$")
 _CONFIG_KEYS = {
     "task", "target_fps", "start_s", "end_s", "embodiments", "formats", "action_mode", "rotation", "side",
     "scale", "smooth_s", "include_images", "image_size", "pose_model", "person_height_m", "arm_length_m",
-    "marker_size_m", "fov_deg", "base_offset", "split", "track_objects", "object_backend",
+    "marker_size_m", "fov_deg", "base_offset", "split", "track_objects", "object_backend", "view",
 }
 
 app = FastAPI(title="footage2robot", version=__version__)
@@ -81,6 +83,9 @@ def _config(raw: str) -> PipelineConfig:
         unknown = set(data) - _CONFIG_KEYS
         if unknown:
             raise ValueError(f"Unknown config keys: {sorted(unknown)}")
+        if data.get("view") == "first_person":       # glasses defaults: hand-only outputs, the glasses' lens
+            data.setdefault("embodiments", [e for e in GENERIC_EMBODIMENTS if e not in BODY_ONLY])
+            data.setdefault("fov_deg", GLASSES_FOV_DEG)
         cfg = PipelineConfig(**data)
         cfg.image_size = tuple(int(v) for v in cfg.image_size)
         cfg.base_offset = tuple(float(v) for v in cfg.base_offset)
@@ -119,7 +124,11 @@ def options() -> dict:
             "generic_embodiments": GENERIC_EMBODIMENTS, "robots": list(ROBOTS),
             "action_modes": ACTION_MODES, "rotations": list(ROTATION_DIMS),
             "video_extensions": sorted(VIDEO_EXTS), "max_upload_mb": MAX_UPLOAD_BYTES // (1024 * 1024),
-            "max_clips": MAX_CLIPS}
+            "max_clips": MAX_CLIPS,
+            # camera glasses: what they can drive and the lens they use
+            "first_person_excluded": sorted(e for e in EMBODIMENTS if e in BODY_ONLY
+                                            or (e in ROBOTS and ROBOTS[e].kind == "humanoid")),
+            "default_fov_deg": DEFAULT_FOV_DEG, "glasses_fov_deg": GLASSES_FOV_DEG}
 
 
 @app.get("/api/marker.png")

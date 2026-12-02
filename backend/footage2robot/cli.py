@@ -8,6 +8,8 @@ import sys
 
 from .export import FORMATS
 from .pipeline import PipelineConfig, run_pipeline
+from .calibrate import DEFAULT_FOV_DEG
+from .egocentric import GLASSES_FOV_DEG
 from .retarget import EMBODIMENTS, GENERIC_EMBODIMENTS
 
 
@@ -62,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("-o", "--out", required=True, help="Output directory")
     c.add_argument("--task", default="do the demonstrated task", help="Language instruction for the episodes")
     c.add_argument("--name", default="footage2robot")
-    c.add_argument("--embodiments", type=_csv, default=list(GENERIC_EMBODIMENTS),
+    c.add_argument("--embodiments", type=_csv, default=None,
                    help=f"Comma list of: {', '.join(EMBODIMENTS)}, or 'all'")
     c.add_argument("--formats", type=_csv, default=list(FORMATS), help=f"Comma list of: {', '.join(FORMATS)}")
     c.add_argument("--fps", type=float, default=30.0, help="Target fps (0 = keep source)")
@@ -78,6 +80,11 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--image-size", type=int, nargs=2, default=(224, 224), metavar=("W", "H"))
     c.add_argument("--height", type=float, default=None, help="Person's height in metres (metric scale)")
     c.add_argument("--arm-length", type=float, default=None, help="Shoulder-to-wrist length in metres (metric scale)")
+    c.add_argument("--view", default="third_person", choices=["third_person", "first_person"],
+                   help="first_person: footage from camera glasses (hands only, no body in view)")
+    c.add_argument("--fov", type=float, default=None,
+                   help="Camera field of view across the long side of the image, degrees "
+                        "(default 65 for a phone, 102 for the camera glasses)")
     c.add_argument("--marker-size", type=float, default=None,
                    help="Edge length in metres of the printed workspace marker (`footage2robot marker`)")
     c.add_argument("--base-offset", type=float, nargs=3, default=(0.0, 0.0, 0.0), metavar=("X", "Y", "Z"),
@@ -162,6 +169,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.embodiments == ["all"]:
         args.embodiments = list(EMBODIMENTS)
+    if args.embodiments is None:          # all generic ones that this kind of footage can drive
+        from .egocentric import BODY_ONLY
+        args.embodiments = [e for e in GENERIC_EMBODIMENTS if args.view == "third_person" or e not in BODY_ONLY]
     if args.urdf:
         if not (args.base_link and args.ee_link):
             p.error("--urdf needs --base-link and --ee-link")
@@ -178,7 +188,8 @@ def main(argv: list[str] | None = None) -> int:
         include_images=not args.no_images, image_size=tuple(args.image_size),
         person_height_m=args.height, arm_length_m=args.arm_length, marker_size_m=args.marker_size,
         base_offset=tuple(args.base_offset), split=args.split, track_objects=args.track_objects,
-        object_backend=args.object_backend)
+        object_backend=args.object_backend, view=args.view,
+        fov_deg=args.fov or (GLASSES_FOV_DEG if args.view == "first_person" else DEFAULT_FOV_DEG))
 
     def progress(pct: float, msg: str) -> None:
         print(f"\r[{pct:6.1%}] {msg:<60}", end="", file=sys.stderr, flush=True)

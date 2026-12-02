@@ -1,0 +1,14 @@
+[Unit]
+Description=Camera glasses recorder (button starts/stops clips)
+After=multi-user.target
+
+[Service]
+# root: needed for the activity light and for shutting down from the button
+User=root
+EnvironmentFile=/etc/default/glasses-recorder
+ExecStart=/usr/bin/python3 /opt/glasses/recorder.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

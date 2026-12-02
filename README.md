@@ -60,6 +60,12 @@ Every dataset reports the IK position error and how many frames were reachable.
 
 - **Record on a phone.** The web app opens the rear camera in the browser; press record once
   per demonstration. Browsers only allow the camera on https pages (see below).
+- **Camera glasses (first-person).** Record through the 3D-printable camera glasses in
+  [`hardware/glasses`](hardware/glasses) and pick *Camera glasses* (`--view first_person`). Only the
+  hands are tracked: each is placed in 3D from its own landmarks, and positions are measured from the
+  camera on the head — or from the workspace marker, followed frame by frame as the head moves.
+  Generic single-arm, bimanual and dexterous-hand datasets and robot arms work; humanoid and keypoint
+  outputs need the body and are not available.
 - **Real-world scale.** Enter the person's height or shoulder-to-wrist length and the skeleton
   is scaled to true metres. Print the workspace marker (`footage2robot marker`), lay it on the
   table, and positions are expressed relative to it.
@@ -132,6 +138,7 @@ footage2robot convert demo1.mp4 demo2.mp4 -o out \
   --height 1.75 --split auto --track-objects
 
 footage2robot convert demo.mp4 -o out --marker-size 0.10 --base-offset 0.3 0 0   # marker frame
+footage2robot convert glasses_*.mp4 -o out --view first_person --split auto       # camera glasses
 footage2robot convert demo.mp4 -o out --urdf my_arm.urdf --base-link base --ee-link tool0
 footage2robot marker             # write the printable workspace marker
 footage2robot formats            # list embodiments and formats
@@ -194,6 +201,7 @@ backend/footage2robot/
   extract/      video → HumanMotion (MediaPipe pose + hands; synthetic generator for tests)
   process/      gap filling, smoothing
   calibrate.py  body-measurement scale, camera model, workspace marker
+  egocentric.py first-person footage: hands placed from their own landmarks, head-camera frame
   segment.py    episode splitting
   objects.py    object tracking (CPU tracker, optional SAM 2)
   retarget/     HumanMotion → generic robot states
@@ -204,11 +212,16 @@ backend/footage2robot/
   api/          FastAPI server, Firebase token checks, SQLite queue, worker
   cli.py
 frontend/       React + Vite UI (recorder, episode editor, sign-in)
+hardware/glasses/  3D-printable camera glasses + Raspberry Pi recorder and uploader
 Dockerfile, docker-compose.yml
 ```
 
 ## Known limits
 
+- **First-person depth comes from hand size.** Each hand's distance from the glasses is worked out from
+  its apparent size, assuming an average adult hand and the camera's field of view (`--fov`, 102° for
+  the glasses). The wide lens's distortion is not corrected yet, so hands near the edge of the picture
+  are placed less accurately. It is tested on generated motion; real glasses footage has not been run yet.
 - **Depth is still estimated from one camera.** A body measurement fixes overall scale; the marker
   fixes the workspace origin but assumes a typical phone field of view (`fov_deg`, default 65°) and a
   camera that does not move. True per-pixel depth needs a depth sensor (e.g. a native iPhone LiDAR app,

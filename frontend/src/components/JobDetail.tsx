@@ -78,6 +78,7 @@ export default function JobDetail({ id, options, onChanged, onDeleted }: Props) 
   const summary = job.summary;
   const episodes = preview?.episodes.filter((e) => e.clip === clip) ?? [];
   const clipInfo = summary?.clips[clip];
+  const fp = clipInfo?.calibration.view === "first_person";
   const formats = job.formats;
   const draft = edits[clip] ?? {};
   const segments = draft.segments ?? overlay?.segments ?? [];
@@ -220,7 +221,7 @@ export default function JobDetail({ id, options, onChanged, onDeleted }: Props) 
                   </dd>
                   <dt>Duration</dt>
                   <dd>{clipInfo.duration_s.toFixed(2)} s</dd>
-                  {(["body", "left_hand", "right_hand"] as const).map((k) => (
+                  {(fp ? (["left_hand", "right_hand"] as const) : (["body", "left_hand", "right_hand"] as const)).map((k) => (
                     <div key={k} className="cov">
                       <dt>{label(k)} tracked</dt>
                       <dd>
@@ -233,15 +234,21 @@ export default function JobDetail({ id, options, onChanged, onDeleted }: Props) 
                   ))}
                   <dt>Scale</dt>
                   <dd>
-                    {clipInfo.calibration.method
-                      ? `×${clipInfo.calibration.scale.toFixed(2)} from ${clipInfo.calibration.method === "height" ? "height" : "arm length"}`
-                      : "not calibrated"}
+                    {fp
+                      ? "from hand size (camera glasses)"
+                      : clipInfo.calibration.method
+                        ? `×${clipInfo.calibration.scale.toFixed(2)} from ${clipInfo.calibration.method === "height" ? "height" : "arm length"}`
+                        : "not calibrated"}
                   </dd>
                   <dt>Workspace</dt>
                   <dd>
                     {clipInfo.calibration.marker
-                      ? `marker, ${clipInfo.calibration.marker_distance_m?.toFixed(2)} m from camera`
-                      : "relative to the body"}
+                      ? fp
+                        ? `marker, in view in ${pct(clipInfo.calibration.marker_seen_fraction ?? 0)} of frames`
+                        : `marker, ${clipInfo.calibration.marker_distance_m?.toFixed(2)} m from camera`
+                      : fp
+                        ? "relative to the head camera"
+                        : "relative to the body"}
                   </dd>
                   <dt>Object</dt>
                   <dd>{clipInfo.object_tracked ? "tracked" : prompt ? "point set" : "not tracked"}</dd>

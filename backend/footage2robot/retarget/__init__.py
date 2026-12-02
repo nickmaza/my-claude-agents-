@@ -60,12 +60,14 @@ def register_robot(profile) -> None:
 
 def reference_frame(motion: HumanMotion, cfg: RetargetConfig) -> tuple[np.ndarray, np.ndarray, str]:
     """Frame that end-effector poses are expressed in: ``(R (T,3,3), origin (T,3), label)``."""
-    has_marker = motion.world_R is not None and motion.world_origin is not None
-    if cfg.frame == "marker" and not has_marker:
+    has_world = motion.world_R is not None and motion.world_origin is not None
+    label = "camera" if motion.meta.get("frame") == "camera" else "marker"
+    if cfg.frame == "marker" and not (has_world and label == "marker"):
         raise ValueError("frame='marker' needs a clip calibrated with a workspace marker")
-    if has_marker and cfg.frame in ("auto", "marker"):
+    if has_world and cfg.frame in ("auto", "marker"):
+        # first-person clips carry one rotation per frame (the head moves); others a single one
         R = np.broadcast_to(motion.world_R.astype(np.float64), (motion.num_frames, 3, 3))
-        return R, motion.world_origin.astype(np.float64), "marker"
+        return R, motion.world_origin.astype(np.float64), label
     fr = body_frames(motion.body_3d.astype(np.float64))
     return fr["torso_R"], fr["torso_origin"], "torso"
 
@@ -73,6 +75,7 @@ def reference_frame(motion: HumanMotion, cfg: RetargetConfig) -> tuple[np.ndarra
 FRAME_LABELS = {
     "torso": "torso (x fwd, y left, z up), origin mid-shoulders",
     "marker": "workspace marker (x right, y up on the print, z out of it), origin marker centre",
+    "camera": "head camera (x forward, y left, z up), origin at the camera",
 }
 
 

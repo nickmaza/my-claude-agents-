@@ -83,6 +83,11 @@ Print the frame front face down (57 × 140 × 20 mm). The nose pads may need sup
 To redo the edits on a new Meshy export: `python meshy_frame.py path/to/model.stl`
 (needs `pip install trimesh manifold3d`).
 
+## Software
+
+The recorder (button starts and stops clips) and the uploader that sends clips to footage2robot
+are in [`pi/`](pi), with step-by-step setup.
+
 ## Change the design
 
 All sizes are parameters at the top of `glasses.py` (frame width, arm length, splay, camera

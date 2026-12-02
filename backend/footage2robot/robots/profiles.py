@@ -149,10 +149,11 @@ def retarget_robot(motion: HumanMotion, profile: RobotProfile, cfg) -> "tuple[np
     info: dict = {"hand": SIDES[side], "robot": profile.key, "units": "radians (prismatic joints in metres)"}
 
     ref_R, ref_origin, frame = reference_frame(motion, cfg)
-    if frame == "marker":
+    if frame in ("marker", "camera"):
         pos = to_frame(pos_cam, ref_R, ref_origin) + np.asarray(cfg.base_offset)
         to_base = np.swapaxes(ref_R, -1, -2)
-        info["mapping"] = "metric, relative to the workspace marker (+ base_offset)"
+        info["mapping"] = ("metric, relative to the workspace marker (+ base_offset)" if frame == "marker" else
+                           "metric, relative to the head camera (+ base_offset), lifted above the robot's floor")
     else:
         fr = body_frames(motion.body_3d.astype(np.float64))
         hand = to_frame(pos_cam, fr["torso_R"], fr["torso_origin"])

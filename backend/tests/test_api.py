@@ -83,3 +83,21 @@ def test_rejects_bad_input(client):
     assert client.post("/api/jobs/demo", data={"config": json.dumps({"person_height_m": 9})}).status_code == 422
     assert client.get("/api/jobs/../../etc").status_code == 404
     assert client.get("/api/jobs/zzzzzzzzzzzz").status_code == 404
+
+
+def test_first_person_job_gets_glasses_defaults(client):
+    """Camera-glasses uploads only need view=first_person: hand-based outputs and the glasses lens are filled in."""
+    opts = client.get("/api/options").json()
+    assert "humanoid" in opts["first_person_excluded"] and "unitree_g1" in opts["first_person_excluded"]
+    r = client.post("/api/jobs/demo", data={"config": json.dumps({"view": "first_person", "formats": ["json"],
+                                                                   "include_images": False})})
+    assert r.status_code == 201, r.text
+    job = wait(client, r.json()["id"])
+    assert job["status"] == "done", job
+    summary = job["summary"]
+    assert summary["config"]["fov_deg"] == opts["glasses_fov_deg"]
+    assert sorted(d["embodiment"] for d in summary["datasets"]) == ["bimanual", "dex_hand", "single_arm"]
+    assert summary["clips"][0]["calibration"]["view"] == "first_person"
+    bad = client.post("/api/jobs/demo", data={"config": json.dumps({"view": "first_person", "embodiments": ["humanoid"]})})
+    assert bad.status_code == 422 and "only the hands" in bad.text
+    client.delete(f"/api/jobs/{job['id']}")

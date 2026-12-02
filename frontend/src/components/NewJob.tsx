@@ -68,7 +68,25 @@ export default function NewJob({ options, onCreated }: Props) {
     marker_size_m: null,
     split: "none",
     track_objects: false,
+    view: "third_person",
+    fov_deg: options.default_fov_deg,
   });
+  const firstPerson = config.view === "first_person";
+  const allowed = (keys: string[]) => (firstPerson ? keys.filter((k) => !options.first_person_excluded.includes(k)) : keys);
+  const generic = allowed(options.generic_embodiments);
+  const robots = allowed(options.robots);
+  const setView = (view: JobConfig["view"]) =>
+    setConfig((c) => ({
+      ...c,
+      view,
+      fov_deg: view === "first_person" ? options.glasses_fov_deg : options.default_fov_deg,
+      embodiments:
+        view === "first_person"
+          ? c.embodiments.filter((e) => !options.first_person_excluded.includes(e))
+          : options.generic_embodiments,
+      person_height_m: view === "first_person" ? null : c.person_height_m,
+      arm_length_m: view === "first_person" ? null : c.arm_length_m,
+    }));
   const pick = (keys: string[]) =>
     Object.fromEntries(
       keys.map((k) => {
@@ -168,6 +186,25 @@ export default function NewJob({ options, onCreated }: Props) {
       </div>
       )}
 
+      <fieldset className="group">
+        <legend>Camera</legend>
+        <div className="tabs source" role="radiogroup" aria-label="Camera">
+          <button type="button" role="radio" aria-checked={!firstPerson} className={!firstPerson ? "on" : ""}
+            onClick={() => setView("third_person")}>
+            Phone or camera
+          </button>
+          <button type="button" role="radio" aria-checked={firstPerson} className={firstPerson ? "on" : ""}
+            onClick={() => setView("first_person")}>
+            Camera glasses
+          </button>
+        </div>
+        <p className="muted small">
+          {firstPerson
+            ? "First-person footage from the camera glasses: only the hands are tracked, and positions are measured from the camera on your head — or from the workspace marker, if it is on the table."
+            : "The person is in view: the whole body and both hands are tracked, and positions are measured from their torso."}
+        </p>
+      </fieldset>
+
       {files.length > 0 && (
         <ul className="files">
           {files.map((f, i) => (
@@ -205,16 +242,16 @@ export default function NewJob({ options, onCreated }: Props) {
       <CheckGroup
         title="Generic robot types"
         hint="Robot-independent states (hand poses, generic joint angles). One dataset is produced per type."
-        items={pick(options.generic_embodiments)}
-        value={config.embodiments.filter((e) => options.generic_embodiments.includes(e))}
-        onChange={(v) => set("embodiments", [...v, ...config.embodiments.filter((e) => options.robots.includes(e))])}
+        items={pick(generic)}
+        value={config.embodiments.filter((e) => generic.includes(e))}
+        onChange={(v) => set("embodiments", [...v, ...config.embodiments.filter((e) => robots.includes(e))])}
       />
       <CheckGroup
         title="Specific robots"
         hint="Real joint commands for a particular robot, solved on its model and kept within its joint limits."
-        items={pick(options.robots)}
-        value={config.embodiments.filter((e) => options.robots.includes(e))}
-        onChange={(v) => set("embodiments", [...config.embodiments.filter((e) => !options.robots.includes(e)), ...v])}
+        items={pick(robots)}
+        value={config.embodiments.filter((e) => robots.includes(e))}
+        onChange={(v) => set("embodiments", [...config.embodiments.filter((e) => generic.includes(e)), ...v])}
       />
       <CheckGroup
         title="Export formats"
@@ -244,12 +281,21 @@ export default function NewJob({ options, onCreated }: Props) {
 
       <fieldset className="group">
         <legend>Real-world scale (optional)</legend>
-        <p className="muted small">
-          A single camera can only guess distances. Give one body measurement to get true metres, and optionally print
-          the <a href="/api/marker.png" target="_blank" rel="noreferrer">workspace marker</a> and lay it on the table
-          to fix where the workspace is.
-        </p>
+        {firstPerson ? (
+          <p className="muted small">
+            The size of your hands sets the scale. To measure positions from the table instead of your head, print the{" "}
+            <a href="/api/marker.png" target="_blank" rel="noreferrer">workspace marker</a>, lay it where you work and
+            keep it in view.
+          </p>
+        ) : (
+          <p className="muted small">
+            A single camera can only guess distances. Give one body measurement to get true metres, and optionally print
+            the <a href="/api/marker.png" target="_blank" rel="noreferrer">workspace marker</a> and lay it on the table
+            to fix where the workspace is.
+          </p>
+        )}
         <div className="grid">
+          {!firstPerson && (<>
           <label className="field">
             <span>Person&apos;s height (m)</span>
             <input type="number" inputMode="decimal" step="0.01" min="0.8" max="2.5" placeholder="e.g. 1.75"
@@ -260,6 +306,7 @@ export default function NewJob({ options, onCreated }: Props) {
             <input type="number" inputMode="decimal" step="0.01" min="0.25" max="1" placeholder="more accurate, e.g. 0.55"
               value={config.arm_length_m ?? ""} onChange={(e) => set("arm_length_m", numberOrNull(e.target.value))} />
           </label>
+          </>)}
           <label className="field">
             <span>Marker edge length (m)</span>
             <input type="number" inputMode="decimal" step="0.005" min="0.02" max="1" placeholder="only if the marker is in view"
@@ -311,6 +358,14 @@ export default function NewJob({ options, onCreated }: Props) {
               <option value="right">Right</option>
               <option value="left">Left</option>
             </select>
+          </label>
+          <label className="field">
+            <span>Camera field of view (°)</span>
+            <input type="number" inputMode="decimal" step="1" min="20" max="140"
+              value={config.fov_deg} onChange={(e) => set("fov_deg", numberOrNull(e.target.value) ?? config.fov_deg)} />
+            <small className="muted">
+              Across the long side of the image. {options.default_fov_deg}° suits most phones, {options.glasses_fov_deg}° the glasses camera.
+            </small>
           </label>
           <label className="field inline">
             <input

@@ -22,17 +22,19 @@ class MediaPipeExtractor(Extractor):
     name = "mediapipe"
 
     def __init__(self, pose_model: str = "full", min_confidence: float = 0.5,
-                 mirrored: bool = False):
+                 mirrored: bool = False, hands_only: bool = False):
         self.pose_model = f"pose_{pose_model}"
         self.min_confidence = min_confidence
         self.mirrored = mirrored
+        # first-person footage: no body in view, and a body model would only invent one from the arms
+        self.hands_only = hands_only
 
     def _make_landmarkers(self):
         import mediapipe as mp
         from mediapipe.tasks.python import BaseOptions, vision
 
         running = vision.RunningMode.VIDEO
-        pose = vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
+        pose = None if self.hands_only else vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
             base_options=BaseOptions(model_asset_path=str(ensure_model(self.pose_model))),
             running_mode=running, num_poses=1,
             min_pose_detection_confidence=self.min_confidence,
@@ -65,12 +67,13 @@ class MediaPipeExtractor(Extractor):
                 ts_ms = max(int(round(t * 1000)), last_ts + 1)  # must be strictly increasing
                 last_ts = ts_ms
                 image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
-                frames.append(self._read_frame(pose_lm.detect_for_video(image, ts_ms),
-                                               hand_lm.detect_for_video(image, ts_ms)))
+                pose_res = pose_lm.detect_for_video(image, ts_ms) if pose_lm else None
+                frames.append(self._read_frame(pose_res, hand_lm.detect_for_video(image, ts_ms)))
                 if progress and i % 10 == 0:
                     progress(min(0.99, (i + 1) / expected), f"Tracking frame {i + 1}/~{expected}")
         finally:
-            pose_lm.close()
+            if pose_lm:
+                pose_lm.close()
             hand_lm.close()
 
         motion = HumanMotion.empty(len(frames), out_fps, info.width, info.height, source=str(video_path))
@@ -83,7 +86,8 @@ class MediaPipeExtractor(Extractor):
                 motion.hands_3d[i, side] = hand["3d"]
                 motion.hands_2d[i, side] = hand["2d"]
                 motion.hands_conf[i, side] = hand["conf"]
-        motion.meta.update({"extractor": self.name, "pose_model": self.pose_model,
+        motion.meta.update({"extractor": self.name, "pose_model": None if self.hands_only else self.pose_model,
+                            "hands_only": self.hands_only,
                             "source_fps": info.fps, "stride": stride, "start_s": start_s})
         if progress:
             progress(1.0, "Tracking complete")
@@ -91,7 +95,7 @@ class MediaPipeExtractor(Extractor):
 
     def _read_frame(self, pose_res, hand_res) -> dict:
         out: dict = {"body_3d": None, "hands": {}}
-        if pose_res.pose_world_landmarks:
+        if pose_res is not None and pose_res.pose_world_landmarks:
             world = pose_res.pose_world_landmarks[0]
             img = pose_res.pose_landmarks[0]
             out["body_3d"] = np.array([[p.x, p.y, p.z] for p in world], np.float32)
@@ -123,10 +127,17 @@ class MediaPipeExtractor(Extractor):
             b = cost[0, 1] + cost[1, 0]
             return {0: dets[0], 1: dets[1]} if a <= b else {0: dets[1], 1: dets[0]}
         # No body: fall back to MediaPipe's label (which assumes a mirrored image).
+        sides = [0 if ((d["label"] == "left") == self.mirrored) else 1 for d in dets]
+        if len(dets) == 2 and sides[0] == sides[1]:
+            # both labelled the same: the label is wrong for one of them, so go by position. The
+            # person's left hand is on the image left when the camera looks the way they face
+            # (first-person) or the image is mirrored; facing them unmirrored, it is on the right.
+            order = np.argsort([d["2d"][0, 0] for d in dets])
+            if not (self.hands_only or self.mirrored):
+                order = order[::-1]
+            return {0: dets[order[0]], 1: dets[order[1]]}
         result = {}
-        for d in dets:
-            is_left = d["label"] == "left"
-            side = 0 if (is_left == self.mirrored) else 1
+        for d, side in zip(dets, sides):
             if side not in result or d["conf"] > result[side]["conf"]:
                 result[side] = d
         return result

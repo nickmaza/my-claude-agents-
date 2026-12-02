@@ -16,11 +16,19 @@ from .schema import HumanMotion
 
 
 def hand_speed(motion: HumanMotion) -> np.ndarray:
-    """Fastest hand's speed in the body frame, m/s, (T,). Untracked frames count as 0."""
-    fr = body_frames(motion.body_3d.astype(np.float64))
+    """Fastest hand's speed in the reference frame, m/s, (T,). Untracked frames count as 0.
+
+    The torso frame for third-person clips; the marker or head camera for first-person ones.
+    """
+    if motion.world_R is not None and motion.meta.get("view") == "first_person":
+        from .retarget import RetargetConfig, reference_frame
+        R, origin, _ = reference_frame(motion, RetargetConfig())
+    else:
+        fr = body_frames(motion.body_3d.astype(np.float64))
+        R, origin = fr["torso_R"], fr["torso_origin"]
     speeds = []
     for side in (0, 1):
-        p = to_frame(ee_position_cam(motion, side).astype(np.float64), fr["torso_R"], fr["torso_origin"])
+        p = to_frame(ee_position_cam(motion, side).astype(np.float64), R, origin)
         v = np.linalg.norm(np.gradient(p, axis=0), axis=-1) * motion.fps
         speeds.append(np.where(np.isfinite(v), v, 0.0))
     speed = np.max(speeds, axis=0)

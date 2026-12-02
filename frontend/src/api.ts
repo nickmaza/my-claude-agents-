@@ -3,6 +3,9 @@ export interface Options {
   embodiments: Record<string, string>;
   generic_embodiments: string[];
   robots: string[];
+  first_person_excluded: string[];
+  default_fov_deg: number;
+  glasses_fov_deg: number;
   formats: Record<string, string>;
   action_modes: Record<string, string>;
   rotations: string[];
@@ -31,6 +34,8 @@ export interface JobConfig {
   marker_size_m: number | null;
   split: "none" | "auto";
   track_objects: boolean;
+  view: "third_person" | "first_person";
+  fov_deg: number;
 }
 
 export interface ClipSummary {
@@ -45,6 +50,8 @@ export interface ClipSummary {
     tracked_height_m: number;
     marker: boolean;
     marker_distance_m?: number;
+    view?: "first_person";
+    marker_seen_fraction?: number;
   };
   segments: [number, number][];
   object_prompt: [number, number, number] | null;

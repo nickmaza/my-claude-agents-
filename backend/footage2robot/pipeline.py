@@ -20,7 +20,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import calibrate
+from . import calibrate, egocentric
 from .dataset import ACTION_MODES, RobotDataset, UntrackedError, action_names, build_episode
 from .export import FORMATS, export
 from .extract import get_extractor
@@ -38,6 +38,7 @@ class PipelineConfig:
     task: str = "do the demonstrated task"
     name: str = "footage2robot"
     extractor: str = "mediapipe"            # mediapipe | synthetic
+    view: str = "third_person"              # third_person: the person is in view | first_person: camera glasses
     pose_model: str = "full"                # lite | full | heavy
     target_fps: float | None = 30.0         # None = keep source fps
     start_s: float = 0.0
@@ -79,6 +80,10 @@ class PipelineConfig:
             raise ValueError("split must be 'none' or 'auto'")
         if self.object_backend not in ("flow", "sam2"):
             raise ValueError("object_backend must be 'flow' or 'sam2'")
+        if self.view not in ("third_person", "first_person"):
+            raise ValueError("view must be 'third_person' or 'first_person'")
+        if self.view == "first_person":
+            egocentric.check_embodiments(self.embodiments)
         for name, lo, hi in (("person_height_m", 0.8, 2.5), ("arm_length_m", 0.25, 1.0), ("marker_size_m", 0.02, 1.0)):
             v = getattr(self, name)
             if v is not None and not lo <= float(v) <= hi:
@@ -103,7 +108,8 @@ def track(videos: list[str], out_dir: str | Path, cfg: PipelineConfig,
     out_dir = Path(out_dir)
     (out_dir / "motion").mkdir(parents=True, exist_ok=True)
     report = progress or (lambda p, msg: None)
-    kwargs = {"pose_model": cfg.pose_model} if cfg.extractor == "mediapipe" else {}
+    first_person = cfg.view == "first_person"
+    kwargs = {"pose_model": cfg.pose_model, "hands_only": first_person} if cfg.extractor == "mediapipe" else {}
     extractor = get_extractor(cfg.extractor, **kwargs)
     clips, warnings = [], []
     for i, video in enumerate(videos):
@@ -111,9 +117,18 @@ def track(videos: list[str], out_dir: str | Path, cfg: PipelineConfig,
             report((i + 0.95 * p) / len(videos), f"[{i + 1}/{len(videos)}] {msg}")
         raw = extractor.extract(video, target_fps=cfg.target_fps, start_s=cfg.start_s,
                                 end_s=cfg.end_s, progress=sub)
-        motion = clean_motion(raw, max_gap_s=cfg.max_gap_s, smooth_s=cfg.smooth_s)
         has_video = Path(video).is_file()
         name = Path(video).name
+        if first_person:
+            motion, calibration = _track_first_person(raw, video, has_video, name, cfg, sub, warnings)
+            motion.save(_motion_path(out_dir, i))
+            cov = raw.coverage()
+            if max(cov["left_hand"], cov["right_hand"]) < 0.5:
+                warnings.append(f"{name}: hands tracked in only {max(cov['left_hand'], cov['right_hand']):.0%} "
+                                "of frames — keep your hands in front of the glasses")
+            clips.append(_clip_entry(video, has_video, motion, cov, calibration, cfg, warnings, name))
+            continue
+        motion = clean_motion(raw, max_gap_s=cfg.max_gap_s, smooth_s=cfg.smooth_s)
 
         scale, calibration = calibrate.body_scale(motion, cfg.person_height_m, cfg.arm_length_m)
         calibrate.apply_scale(motion, scale)
@@ -141,23 +156,52 @@ def track(videos: list[str], out_dir: str | Path, cfg: PipelineConfig,
         cov = raw.coverage()
         if cov["body"] < 0.5:
             warnings.append(f"{name}: body tracked in only {cov['body']:.0%} of frames")
-        clip = {
-            "video": str(video), "has_video": has_video, "frames": motion.num_frames, "fps": motion.fps,
-            "duration_s": motion.num_frames / motion.fps, "coverage": cov, "calibration": calibration,
-            "segments": auto_split(motion) if cfg.split == "auto" else [[0, motion.num_frames]],
-            "object_prompt": None,
-        }
-        if cfg.track_objects and has_video:
-            from .objects import auto_prompt
-            prompt = auto_prompt(motion, cfg.side)
-            clip["object_prompt"] = list(prompt) if prompt else None
-            if prompt is None:
-                warnings.append(f"{name}: no grasp found to locate the object — click it in the editor to track it")
-        clips.append(clip)
+        clips.append(_clip_entry(video, has_video, motion, cov, calibration, cfg, warnings, name))
     tracking = {"clips": clips, "warnings": warnings}
     (out_dir / "tracking.json").write_text(json.dumps(tracking, indent=2))
     report(1.0, "Tracking complete")
     return tracking
+
+
+def _track_first_person(raw: HumanMotion, video: str, has_video: bool, name: str, cfg: PipelineConfig,
+                        sub: ProgressFn, warnings: list[str]) -> tuple[HumanMotion, dict]:
+    """Camera-glasses clip: place the hands from their own landmarks, head camera (or marker) frame."""
+    cam = calibrate.Camera(raw.width, raw.height, cfg.fov_deg)
+    placed = egocentric.place_hands(raw, cam)
+    motion = clean_motion(raw, max_gap_s=cfg.max_gap_s, smooth_s=cfg.smooth_s)
+    calibration = {"view": "first_person", "scale": 1.0, "fov_deg": cfg.fov_deg, "hands": placed,
+                   "marker": False}
+    if cfg.person_height_m or cfg.arm_length_m:
+        warnings.append(f"{name}: body measurements are not used for first-person footage "
+                        "(the hands' own size sets the scale)")
+    if cfg.marker_size_m and has_video:
+        sub(0.97, "Following the workspace marker")
+        marker = calibrate.track_marker(video, cfg.marker_size_m, cam, motion.num_frames,
+                                        int(motion.meta.get("stride", 1)), motion.meta.get("start_s", 0.0))
+        if marker is None or marker["seen"] < 0.2:
+            warnings.append(f"{name}: workspace marker seen in too few frames, using the head camera frame — "
+                            "keep the marker in view on the table")
+        else:
+            egocentric.use_marker_frame(motion, marker)
+            calibration.update(marker=True, marker_seen_fraction=round(marker["seen"], 3))
+    return motion, calibration
+
+
+def _clip_entry(video: str, has_video: bool, motion: HumanMotion, cov: dict, calibration: dict,
+                cfg: PipelineConfig, warnings: list[str], name: str) -> dict:
+    clip = {
+        "video": str(video), "has_video": has_video, "frames": motion.num_frames, "fps": motion.fps,
+        "duration_s": motion.num_frames / motion.fps, "coverage": cov, "calibration": calibration,
+        "segments": auto_split(motion) if cfg.split == "auto" else [[0, motion.num_frames]],
+        "object_prompt": None,
+    }
+    if cfg.track_objects and has_video:
+        from .objects import auto_prompt
+        prompt = auto_prompt(motion, cfg.side)
+        clip["object_prompt"] = list(prompt) if prompt else None
+        if prompt is None:
+            warnings.append(f"{name}: no grasp found to locate the object — click it in the editor to track it")
+    return clip
 
 
 # --- stage 2 ------------------------------------------------------------------
