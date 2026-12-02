@@ -75,6 +75,10 @@ Its strap slot is only about 5 × 3 mm, too small for a flat elastic band, so us
 retainer strap with rubber end loops that slide over the arm tips. Redo with
 `python meshy_arm.py path/to/arm.stl`.
 
+`stl/pi_tray_meshy.stl` is the Meshy mounting plate scaled to 81 × 34 × 3 mm, with Meshy's holes
+filled and exact ones drilled (M2.5 self-tap holes 58 × 23 mm apart, 6.4 mm button hole), plus the
+snap-on rails. Print it rails up. Redo with `python meshy_tray.py path/to/plate.stl`.
+
 Print the frame front face down (57 × 140 × 20 mm). The nose pads may need supports.
 To redo the edits on a new Meshy export: `python meshy_frame.py path/to/model.stl`
 (needs `pip install trimesh manifold3d`).
