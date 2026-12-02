@@ -1,0 +1,355 @@
+<title>Glasses Recording Demo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday technical demo, shown to people who haven't used the glasses yet
+   IDEA a hardware test bench: the device on the right, what its camera sees on the left, the robot result below
+   PICTURE the live first-person camera view (canvas): table, cup, two hands, tracking skeleton once processed
+   COLOUR white ground, graphite ink, Pi-LED green leads, orange for recording and the right hand
+   TYPE Manrope 800 display + Manrope text
+   LAYOUT laptop: title + step track across, camera view 2/3 left, device panel 1/3 right; robot + chart band below; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1214);--ink:light-dark(#14181c,#e9edf0);--mute:light-dark(#5b646d,#9aa4ad);--line:light-dark(#e3e7ea,#262c31);--panel:light-dark(#f4f6f7,#161b1f);--green:light-dark(#0a8f4e,#2fd58a);--orange:light-dark(#e2561b,#ff7a3d);--blue:light-dark(#2463c9,#6fa2ff);--violet:light-dark(#7a4bd1,#b18cff);--wall:light-dark(#dfe5e8,#2a3136);--wood:light-dark(#c99a6b,#7d5a3a);--wood2:light-dark(#b5865a,#6a4b30);--skin:light-dark(#e2b08e,#d39f7c);--skin2:light-dark(#c98f6b,#b5815f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1340px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,46px);line-height:1.05;letter-spacing:-.02em;font-weight:800;margin:0}
+h2{font-size:22px;letter-spacing:-.01em;margin:0 0 4px}
+.lede{color:var(--mute);margin:8px 0 0;max-width:62ch}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between;padding-bottom:12px}
+.steps{display:flex;gap:6px;flex-wrap:wrap;list-style:none;margin:0;padding:0}
+.steps li{padding:7px 12px;border-radius:999px;background:var(--panel);color:var(--mute);font-weight:600;font-size:14px;white-space:nowrap}
+.steps li.on{background:var(--ink);color:var(--bg)}.steps li.done{color:var(--green)}
+.main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px}
+.view{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:16/9}
+.view canvas{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:12px;top:10px;right:12px;display:flex;justify-content:space-between;font-weight:700;font-size:14px;color:#fff;text-shadow:0 1px 3px #0009;pointer-events:none}
+.rec{color:#ff5a3c}.cap{color:var(--mute);font-size:14px;margin:8px 2px 0}
+.panel{background:var(--panel);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.device{display:flex;gap:14px;align-items:center}
+.pi{width:120px;height:62px;border-radius:6px;background:#1f7a3e;position:relative;flex:none;box-shadow:inset 0 0 0 2px #17602f}
+.pi::before{content:"";position:absolute;left:10px;right:10px;top:6px;height:6px;background:repeating-linear-gradient(90deg,#d9b44a 0 4px,transparent 4px 7px)}
+.pi .chip{position:absolute;left:42px;top:22px;width:28px;height:24px;background:#222;border-radius:3px}
+.led{position:absolute;right:12px;bottom:10px;width:10px;height:10px;border-radius:50%;background:#2b3a30}
+.led.on{background:#3dff8f;box-shadow:0 0 10px 3px #3dff8f}
+.led.b2{animation:bl .4s 2}.led.b5{animation:bl .15s 5}.led.b3{animation:bl .6s 3}.led.b1{animation:bl 1s 1}
+@keyframes bl{0%,49%{background:#3dff8f;box-shadow:0 0 10px 3px #3dff8f}50%,100%{background:#2b3a30;box-shadow:none}}
+.btn{width:78px;height:78px;border-radius:50%;border:6px solid #2d3338;background:radial-gradient(circle at 40% 35%,#ff8a5c,#d9431a);cursor:pointer;flex:none;touch-action:none;transition:transform .08s}
+.btn:active,.btn.down{transform:scale(.93)}.btn:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.btn:disabled{filter:grayscale(1);opacity:.5}
+.state{font-weight:700;font-size:17px}.small{font-size:14px;color:var(--mute)}
+.clips{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.clips li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;background:var(--bg);border-radius:8px;padding:8px 10px;font-size:14px}
+.clips .n{font-weight:700;overflow-wrap:anywhere}.clips .s{color:var(--green);font-weight:700;white-space:nowrap}
+button.act{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 16px;background:var(--ink);color:var(--bg);cursor:pointer;min-height:44px}
+button.act.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
+button.act:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--green);transition:width .15s}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute)}
+.results{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:8px}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.fig{position:relative;height:300px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);padding:20px}
+.empty[hidden]{display:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin-top:6px}.legend b{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mute);font-weight:600}td.ok{color:var(--green);font-weight:700}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+@media(max-width:860px){.main,.results{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fig{height:240px}.btn{width:68px;height:68px}}
+@media(prefers-reduced-motion:reduce){.led{animation:none!important}}
+</style>
+
+<div class="band">
+  <div class="top">
+    <div>
+      <h1>Camera glasses, end to end</h1>
+      <p class="lede">A simulation of the whole loop: record with the button, send the clip to footage2robot, track the hands and replay them on a robot arm.</p>
+    </div>
+    <ol class="steps" id="steps"><li data-s="0">1 Record</li><li data-s="1">2 Upload</li><li data-s="2">3 Track hands</li><li data-s="3">4 Robot replay</li></ol>
+  </div>
+
+  <div class="main">
+    <div>
+      <div class="view" id="view"><canvas id="cam"></canvas>
+        <div class="hud"><span id="hudL">Glasses camera · live</span><span id="hudR"></span></div>
+      </div>
+      <p class="cap" id="cap">What the glasses see: 102° wide lens, looking down at the table. Press the button to record the task.</p>
+    </div>
+
+    <aside class="panel" aria-label="Glasses controls">
+      <div class="device">
+        <button class="btn" id="btn" aria-label="Glasses button: press to record, hold 3 seconds to shut down"></button>
+        <div>
+          <div class="state" id="state">Ready</div>
+          <div class="small" id="sub">Press to start recording</div>
+        </div>
+      </div>
+      <div class="device"><div class="pi" aria-hidden="true"><div class="chip"></div><div class="led" id="led"></div></div>
+        <div class="small">Pi Zero 2 W on the left arm. Green light: on while recording, 2 blinks when saved, 5 fast blinks on a problem.</div></div>
+      <label class="chk"><input type="checkbox" id="loose"> Simulate a loose camera cable</label>
+      <div>
+        <div class="small" style="margin-bottom:6px">SD card · ~/clips</div>
+        <ul class="clips" id="clips"><li><span class="small">No clips yet</span></li></ul>
+      </div>
+      <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+      <div class="small" id="msg">upload.py sends every new clip to the server as one first-person job.</div>
+      <div class="row">
+        <button class="act" id="up" disabled>Upload clips</button>
+        <button class="act ghost" id="auto">Play whole demo</button>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="band">
+  <div class="results">
+    <section class="card">
+      <h2>Robot replay</h2>
+      <p class="small">An SO-101 arm, side view, following the right hand's tracked position and grip.</p>
+      <div class="fig"><canvas id="bot"></canvas><div class="empty" id="botEmpty">The arm moves once a clip has been processed.</div></div>
+    </section>
+    <section class="card">
+      <h2>Right hand, head-camera frame</h2>
+      <p class="small">Position in metres (x forward, y left, z up) and gripper (0 open, 1 closed), as written to the dataset.</p>
+      <div class="fig" id="chart"><svg id="chartSvg"></svg><div class="empty" id="chartEmpty">The trajectory appears after tracking.</div></div>
+      <div class="legend"><span><b style="background:var(--blue)"></b>x forward</span><span><b style="background:var(--violet)"></b>y left</span><span><b style="background:var(--green)"></b>z up</span><span><b style="background:var(--orange)"></b>gripper</span></div>
+    </section>
+  </div>
+  <section class="card" style="margin-top:20px">
+    <h2>Datasets</h2>
+    <p class="small" id="dsSub">Created when the job finishes.</p>
+    <div class="scroll"><table><thead><tr><th>Output</th><th>State</th><th>Episodes</th><th>Frames</th><th>LeRobot</th><th>RLDS</th><th>robomimic</th><th>Zarr</th></tr></thead><tbody id="ds"><tr><td colspan="8" class="small">Nothing yet.</td></tr></tbody></table></div>
+  </section>
+  <p class="note">Simulated demo with generated motion: no camera, Pi or server is used. The steps, timings, light patterns and outputs follow the real recorder (hardware/glasses/pi) and the app's first-person mode.</p>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+// canvas needs plain colours: resolve each light-dark() token through a probe element (cached, refreshed on theme change)
+const probe = document.body.appendChild(document.createElement("i")); probe.hidden = true;
+let colours = {};
+const css = n => colours[n] || (probe.style.color = `var(${n})`, colours[n] = getComputedStyle(probe).color);
+new MutationObserver(() => colours = {}).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => colours = {});
+const ease = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+const lerp = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+const TASK = 8;                                  // seconds the task takes
+const A = [0.17, 0.30, 0.40], B = [-0.03, 0.31, 0.56], C = [0.15, 0.31, 0.62];
+const CUP0 = [-0.03, 0.45, 0.60], COASTER = [0.15, 0.45, 0.66];
+
+function motion(t) {                             // right hand position (head frame: x right, y down, z fwd), grip, cup
+  let p = A, g = 0.05, cup = CUP0, held = false;
+  if (t < 1.2) p = A;
+  else if (t < 2.6) p = lerp(A, B, ease((t - 1.2) / 1.4));
+  else if (t < 3.2) { p = B; g = 0.05 + 0.85 * ease((t - 2.6) / 0.6); }
+  else if (t < 4.8) { const u = ease((t - 3.2) / 1.6); p = lerp(B, C, u); p = [p[0], p[1] - 0.09 * Math.sin(Math.PI * u), p[2]]; g = 0.9; }
+  else if (t < 5.4) { p = C; g = 0.9 - 0.85 * ease((t - 4.8) / 0.6); }
+  else if (t < 6.8) p = lerp(C, A, ease((t - 5.4) / 1.4));
+  if (t >= 2.9 && t < 5.1) { held = true; cup = [p[0], p[1] + 0.14, p[2] + 0.04]; }
+  else if (t >= 5.1) cup = COASTER;
+  return { p, g: t > 6.8 ? 0.05 : g, cup, held };
+}
+
+// 21-point hand (MediaPipe order). Palm down, fingers forward, curling down as grip rises.
+const FING = [[1, -0.022, 0.085], [1, 0.0, 0.09], [1, 0.021, 0.085], [1, 0.038, 0.074]];
+const HS = 1.2;                                  // a generous adult hand
+function hand(w, g, mirror) {
+  const raw = handPts([0, 0, 0], g, mirror);
+  return raw.map(q => [w[0] + HS * q[0], w[1] + HS * q[1], w[2] + HS * q[2]]);
+}
+function handPts(w, g, mirror) {
+  const s = mirror ? -1 : 1, pts = [w];
+  const th = [[-0.028, -0.005, 0.025], [-0.048, 0.0, 0.048], [-0.056, 0.008 + 0.02 * g, 0.07], [-0.05 + 0.03 * g, 0.018 + 0.03 * g, 0.088]];
+  th.forEach(q => pts.push([w[0] + s * q[0], w[1] + q[1], w[2] + q[2]]));
+  FING.forEach(([, x, z]) => {
+    let pt = [w[0] + s * x, w[1], w[2] + z], ang = 0;
+    pts.push(pt);
+    [0.045, 0.027, 0.022].forEach(L => {
+      ang += 0.12 + 1.05 * g;
+      pt = [pt[0], pt[1] + L * Math.sin(ang), pt[2] + L * Math.cos(ang)];
+      pts.push(pt);
+    });
+  });
+  return pts;
+}
+const EDGES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+// camera: 102° across, pitched 40° down
+const PITCH = 40 * Math.PI / 180, cP = Math.cos(PITCH), sP = Math.sin(PITCH);
+function proj(q, W, H, sway) {
+  const X = q[0] + sway, y = q[1] * cP - q[2] * sP, z = q[1] * sP + q[2] * cP;
+  const f = 0.5 * W / Math.tan(51 * Math.PI / 180);
+  return [W / 2 + f * X / z, H / 2 + f * y / z, z, f];
+}
+
+const S = { rec: false, recStart: 0, clips: [], busy: false, processed: false, off: false, held: false, pressAt: 0, holdTimer: 0, playStart: 0 };
+const cam = $("cam"), bot = $("bot"), ctxC = cam.getContext("2d"), ctxB = bot.getContext("2d");
+const fit = c => { const r = c.getBoundingClientRect(), d = devicePixelRatio || 1; c.width = Math.max(1, r.width * d); c.height = Math.max(1, r.height * d); };
+const roC = new ResizeObserver(() => fit(cam)); roC.observe(cam);
+const roB = new ResizeObserver(() => fit(bot)); roB.observe(bot);
+
+function clipTime(now) {                         // where we are in the task, per mode
+  if (S.rec) return Math.min((now - S.recStart) / 1000, 60);
+  if (S.processed) { const d = Math.min(S.clips[S.clips.length - 1].dur, TASK) || TASK; return ((now - S.playStart) / 1000) % Math.max(d, 2); }
+  return 0;
+}
+
+function drawCam(now) {
+  const W = cam.width, H = cam.height, c = ctxC, t = clipTime(now), m = motion(Math.min(t, 10));
+  const sway = 0.006 * Math.sin(now / 900);
+  if (S.off) { c.fillStyle = "#050607"; c.fillRect(0, 0, W, H); return; }
+  c.fillStyle = css("--wall"); c.fillRect(0, 0, W, H);
+  const P = q => proj(q, W, H, sway);
+  const corners = [[-0.9, 0.45, 0.04], [0.9, 0.45, 0.04], [0.9, 0.45, 1.6], [-0.9, 0.45, 1.6]].map(P);
+  c.fillStyle = css("--wood"); c.beginPath(); corners.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.fill();
+  c.strokeStyle = css("--wood2"); c.lineWidth = 1.5 * (devicePixelRatio || 1);
+  for (let z = 0.3; z < 1.6; z += 0.12) { const a = P([-0.9, 0.45, z]), b = P([0.9, 0.45, z]); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+  const ell = (q, r, fill) => { const p = P(q), rx = p[3] * r / p[2]; c.fillStyle = fill; c.beginPath(); c.ellipse(p[0], p[1], rx, rx * 0.45, 0, 0, 7); c.fill(); return [p, rx]; };
+  ell(COASTER, 0.05, "#3b4a5a");
+  const cup = m.cup, top = [cup[0], cup[1] - 0.1, cup[2]];
+  const [pb, rb] = ell(cup, 0.037, "#e9eef2"); const pt = P(top), rt = pt[3] * 0.042 / pt[2];
+  c.fillStyle = "#f3f6f8"; c.beginPath(); c.moveTo(pb[0] - rb, pb[1]); c.lineTo(pt[0] - rt, pt[1]); c.lineTo(pt[0] + rt, pt[1]); c.lineTo(pb[0] + rb, pb[1]); c.fill();
+  c.fillStyle = "#d34a2a"; c.beginPath(); c.ellipse(pt[0], pt[1], rt, rt * 0.42, 0, 0, 7); c.fill();
+  const hands = [hand([-0.2, 0.40 + 0.004 * Math.sin(now / 700), 0.42], 0.15, true), hand(m.p, m.g, false)];
+  hands.forEach(h => {
+    const q = h.map(P), k = q[0][3] / q[0][2];
+    c.lineCap = "round"; c.lineJoin = "round";
+    // forearm: from the wrist back toward the camera (and the elbow), widening as it comes closer
+    const el = P([h[0][0] + (h === hands[0] ? -0.06 : 0.06), h[0][1] + 0.03, h[0][2] - 0.34]);
+    const wr = q[0], dx = el[0] - wr[0], dy = el[1] - wr[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+    const w0 = 0.028 * k, w1 = 0.04 * el[3] / el[2];
+    c.fillStyle = css("--skin2"); c.beginPath(); c.moveTo(wr[0] + nx * w0, wr[1] + ny * w0); c.lineTo(el[0] + nx * w1, el[1] + ny * w1); c.lineTo(el[0] - nx * w1, el[1] - ny * w1); c.lineTo(wr[0] - nx * w0, wr[1] - ny * w0); c.fill();
+    c.fillStyle = css("--skin"); c.beginPath(); [0, 1, 5, 9, 13, 17].forEach((i, n) => n ? c.lineTo(q[i][0], q[i][1]) : c.moveTo(q[i][0], q[i][1])); c.fill();
+    EDGES.forEach(([a, b]) => { if (a === 0 && b !== 1) return; c.strokeStyle = css("--skin"); c.lineWidth = 0.021 * k; c.beginPath(); c.moveTo(q[a][0], q[a][1]); c.lineTo(q[b][0], q[b][1]); c.stroke(); });
+  });
+  if (S.processed) hands.forEach((h, i) => {
+    const q = h.map(P), col = i ? css("--orange") : "#2fd5c4", d = devicePixelRatio || 1;
+    c.strokeStyle = col; c.lineWidth = 2.2 * d; EDGES.forEach(([a, b]) => { c.beginPath(); c.moveTo(q[a][0], q[a][1]); c.lineTo(q[b][0], q[b][1]); c.stroke(); });
+    c.fillStyle = "#fff"; q.forEach(p => { c.beginPath(); c.arc(p[0], p[1], 2.6 * d, 0, 7); c.fill(); });
+  });
+  $("hudL").textContent = S.processed ? "Tracked clip · hands found in 100% of frames" : S.rec ? "Glasses camera" : "Glasses camera · live";
+  $("hudR").innerHTML = S.rec ? `<span class="rec">● REC ${fmt(t)}</span>` : S.processed ? fmt(t) : "";
+}
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+// robot: 2-link arm in the side plane; target from the hand's forward distance and height
+function drawBot(now) {
+  const W = bot.width, H = bot.height, c = ctxB, d = devicePixelRatio || 1;
+  c.clearRect(0, 0, W, H);
+  $("botEmpty").hidden = S.processed;
+  if (!S.processed) return;
+  const m = motion(clipTime(now)), sc = Math.min(W / 0.75, H / 0.5);
+  const base = [W * 0.14, H * 0.86];
+  const toPx = (r, h) => [base[0] + r * sc, base[1] - h * sc];
+  const fwd = p => p[2] - 0.12, up = p => 0.45 - p[1];
+  c.strokeStyle = css("--mute"); c.lineWidth = 2 * d; c.beginPath(); c.moveTo(0, base[1]); c.lineTo(W, base[1]); c.stroke();
+  const L1 = 0.26, L2 = 0.24;
+  let r = fwd(m.p), h = up(m.p) + 0.06 - 0.09; const dist = Math.min(Math.hypot(r, h), L1 + L2 - 1e-3);
+  const a = Math.atan2(h, r), cosE = (L1 * L1 + L2 * L2 - dist * dist) / (2 * L1 * L2), e = Math.PI - Math.acos(Math.max(-1, Math.min(1, cosE)));
+  const s1 = a + Math.asin(L2 * Math.sin(e) / dist);
+  const j0 = [0, 0.09], j1 = [L1 * Math.cos(s1), 0.09 + L1 * Math.sin(s1)], j2 = [j1[0] + L2 * Math.cos(s1 - e), j1[1] + L2 * Math.sin(s1 - e)];
+  const cupR = m.held ? fwd(m.p) : fwd(m.cup);
+  const cupPx = toPx(cupR - 0.02, m.held ? j2[1] - 0.12 : 0);
+  c.fillStyle = "#3b4a5a"; const co = toPx(fwd(COASTER) - 0.05, 0); c.fillRect(co[0], co[1] - 4 * d, 0.1 * sc, 4 * d);
+  c.fillStyle = "#e9eef2"; c.fillRect(cupPx[0] - 0.035 * sc, cupPx[1] - 0.1 * sc, 0.07 * sc, 0.1 * sc);
+  c.fillStyle = "#d34a2a"; c.fillRect(cupPx[0] - 0.035 * sc, cupPx[1] - 0.1 * sc, 0.07 * sc, 0.012 * sc);
+  const b = toPx(0, 0); c.fillStyle = css("--ink"); c.fillRect(b[0] - 0.06 * sc, b[1] - 0.09 * sc, 0.12 * sc, 0.09 * sc);
+  c.lineCap = "round"; c.strokeStyle = css("--green"); c.lineWidth = 0.045 * sc;
+  const P0 = toPx(...j0), P1 = toPx(...j1), P2 = toPx(...j2);
+  c.beginPath(); c.moveTo(...P0); c.lineTo(...P1); c.lineTo(...P2); c.stroke();
+  const open = (1 - m.g) * 0.035 + 0.008;
+  c.strokeStyle = css("--ink"); c.lineWidth = 0.012 * sc;
+  [-1, 1].forEach(sg => { const f = toPx(j2[0] + sg * open, j2[1]); const f2 = toPx(j2[0] + sg * open, j2[1] - 0.07); c.beginPath(); c.moveTo(...f); c.lineTo(...f2); c.stroke(); });
+  c.strokeStyle = css("--ink"); c.lineWidth = 0.01 * sc; c.beginPath(); const g1 = toPx(j2[0] - open, j2[1]), g2 = toPx(j2[0] + open, j2[1]); c.moveTo(...g1); c.lineTo(...g2); c.stroke();
+  c.fillStyle = css("--bg"); [P0, P1, P2].forEach(p => { c.beginPath(); c.arc(p[0], p[1], 0.016 * sc, 0, 7); c.fill(); });
+}
+
+// trajectory chart (head-camera frame: x = forward, y = left, z = up)
+const N = 160, series = Array.from({ length: N }, (_, i) => { const t = i / (N - 1) * TASK, m = motion(t); return { t, x: m.p[2], y: -m.p[0], z: -m.p[1], g: m.g }; });
+function drawChart(now) {
+  const svg = $("chartSvg"), W = svg.clientWidth, H = svg.clientHeight;
+  $("chartEmpty").hidden = S.processed;
+  if (!S.processed || !W) { svg.innerHTML = ""; return; }
+  const ml = 40, mr = 12, mt = 10, mb = 28, lo = -0.4, hi = 1.0;
+  const X = t => ml + (W - ml - mr) * t / TASK, Y = v => mt + (H - mt - mb) * (hi - v) / (hi - lo);
+  const line = (k, col) => `<polyline fill="none" stroke="${col}" stroke-width="2.5" points="${series.map(s => `${X(s.t).toFixed(1)},${Y(s[k]).toFixed(1)}`).join(" ")}"/>`;
+  let g = "";
+  for (let v = -0.4; v <= 1.01; v += 0.2) g += `<line x1="${ml}" x2="${W - mr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${ml - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${v.toFixed(1)}</text>`;
+  for (let t = 0; t <= TASK; t += 2) g += `<text x="${X(t)}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--mute)">${t} s</text>`;
+  const ph = X(Math.min(clipTime(now), TASK));
+  svg.innerHTML = g + line("x", "var(--blue)") + line("y", "var(--violet)") + line("z", "var(--green)") + line("g", "var(--orange)") + `<line x1="${ph}" x2="${ph}" y1="${mt}" y2="${H - mb}" stroke="var(--ink)" stroke-width="1.5"/>`;
+}
+
+function loop(now) { drawCam(now); drawBot(now); drawChart(now); if (S.rec) $("sub").textContent = `Recording ${fmt((now - S.recStart) / 1000)} · ~${((now - S.recStart) / 1000).toFixed(0)} MB`; requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+
+// --- device behaviour (mirrors recorder.py) -----------------------------------------
+const led = $("led");
+function blink(cls) { led.className = "led"; void led.offsetWidth; led.className = "led " + cls; }
+function setStep(i) { document.querySelectorAll("#steps li").forEach(li => { const s = +li.dataset.s; li.className = s === i ? "on" : s < i ? "done" : ""; }); }
+function say(state, sub) { $("state").textContent = state; $("sub").textContent = sub; }
+function stamp() { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+
+function start() {
+  if ($("loose").checked) { blink("b5"); say("Camera not found", "5 fast blinks: reseat the ribbon cable"); return; }
+  S.rec = true; S.recStart = performance.now(); S.processed = false; led.className = "led on";
+  say("Recording", "Press again to stop"); setStep(0);
+  $("cap").textContent = "Do the task while recording: the right hand picks up the cup and puts it on the coaster.";
+}
+function stop() {
+  S.rec = false; const dur = (performance.now() - S.recStart) / 1000;
+  S.clips.push({ name: `clip_${stamp()}.mp4`, dur, mb: Math.max(1, dur), up: false });
+  blink("b2"); say("Clip saved", "2 blinks · press to record another"); renderClips();
+  $("cap").textContent = dur < TASK - 0.5 ? `Clip saved. It stopped before the task finished (${TASK} s); that is fine for a demo.` : "Clip saved. Record more, or upload.";
+  $("up").disabled = false; setStep(1);
+}
+function shutdown() {
+  if (S.rec) stop();
+  S.off = true; blink("b3"); say("Powered off", "Press the button to turn the Pi back on");
+}
+function renderClips() {
+  $("clips").innerHTML = S.clips.length ? S.clips.map(c => `<li><span class="n">${c.name}</span><span class="s">${c.up ? "uploaded" : "on card"}</span><span class="small">${c.dur.toFixed(1)} s · ${c.mb.toFixed(0)} MB</span></li>`).join("") : `<li><span class="small">No clips yet</span></li>`;
+}
+const btn = $("btn");
+btn.addEventListener("pointerdown", e => {
+  e.preventDefault(); btn.classList.add("down"); S.pressAt = performance.now(); S.held = false;
+  S.holdTimer = setTimeout(() => { if (!S.off) { S.held = true; shutdown(); } }, 3000);
+});
+btn.addEventListener("pointerup", () => {
+  btn.classList.remove("down"); clearTimeout(S.holdTimer);
+  if (S.held || S.busy) return;
+  if (S.off) { S.off = false; blink("b1"); say("Ready", "Booted · press to start recording"); return; }
+  S.rec ? stop() : start();
+});
+btn.addEventListener("pointerleave", () => { btn.classList.remove("down"); clearTimeout(S.holdTimer); });
+btn.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!S.busy && !S.off) S.rec ? stop() : start(); } });
+
+// --- upload + processing (mirrors upload.py and the app's first-person job) ---------
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function upload() {
+  const todo = S.clips.filter(c => !c.up); if (!todo.length) return;
+  S.busy = true; $("up").disabled = true; $("auto").disabled = true; btn.disabled = true; setStep(1);
+  const total = todo.reduce((n, c) => n + c.mb, 0); let sent = 0;
+  for (const c of todo) for (let k = 0; k < 10; k++) { await wait(60 + c.mb * 6); sent += c.mb / 10; $("prog").style.width = `${(sent / total) * 100}%`; $("msg").textContent = `Uploading ${c.name} · ${sent.toFixed(0)}/${total.toFixed(0)} MB`; }
+  todo.forEach(c => c.up = true); renderClips();
+  setStep(2);
+  const stages = ["Job created · view: first_person, lens 102°", "Tracking hands, frame by frame", "Placing each hand in 3D from its size in the picture", "Cleaning: filling gaps, smoothing", "Retargeting: single arm, two arms, dexterous hand, SO-101", "Exporting LeRobot, RLDS, robomimic, Zarr"];
+  for (let i = 0; i < stages.length; i++) { $("msg").textContent = stages[i]; $("prog").style.width = `${((i + 1) / stages.length) * 100}%`; await wait(700); }
+  $("msg").textContent = "Done. The clip now plays back with the tracked hands, and the robot follows."; S.processed = true; S.playStart = performance.now(); setStep(3);
+  $("cap").textContent = "Tracked: orange is the right hand, teal the left. Positions are measured from the camera on the head.";
+  const eps = S.clips.length, frames = Math.round(S.clips.reduce((n, c) => n + c.dur, 0) * 30);
+  $("dsSub").textContent = `${eps} episode${eps === 1 ? "" : "s"}, one per clip, at 30 fps.`;
+  $("ds").innerHTML = [["Single arm + gripper", "7-D"], ["Two arms + grippers", "14-D"], ["Dexterous hand", "25-D"], ["SO-101 arm", "6 joints"]].map(([n, d]) => `<tr><td>${n}</td><td>${d}</td><td>${eps}</td><td>${frames}</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td><td class="ok">✓</td></tr>`).join("");
+  S.busy = false; btn.disabled = false; $("auto").disabled = false;
+}
+$("up").addEventListener("click", upload);
+$("auto").addEventListener("click", async () => {
+  if (S.busy || S.rec) return;
+  S.off = false; $("loose").checked = false; $("auto").disabled = true;
+  start(); await wait(TASK * 1000 + 300); stop(); await wait(900); await upload();
+});
+}
+</script>
