@@ -19,7 +19,7 @@ import trimesh
 
 import glasses as g
 
-G = 0.15                                        # clearance around the arm
+G = g.TRAY_FIT                                  # clearance around the arm, per side
 X_IN = -g.ARM_W / 2 - G                         # plate face that touches the arm
 HY = g.PI_H / 2 + 2                             # half plate height (34 mm plate)
 Z0, Z1 = g.TRAY_START, g.TRAY_START + g.TRAY_LEN
@@ -68,9 +68,9 @@ def rails():
     for zs in ((14, 26), (38, 50), (60, 72)):
         for sy in (-1, 1):
             y_a, y_b = sorted((sy * (hh + G), sy * (hh + G + 2)))
-            parts.append(box(X_IN - 0.01, hw + 0.9, y_a, y_b, *zs))
+            parts.append(box(X_IN - 0.01, hw + G + 1.0, y_a, y_b, *zs))
             y_c, y_d = sorted((sy * (hh - 0.6), sy * (hh + G)))
-            parts.append(box(hw + G, hw + 0.9, y_c, y_d, *zs))
+            parts.append(box(hw + G, hw + G + 1.0, y_c, y_d, *zs))
     return parts
 
 

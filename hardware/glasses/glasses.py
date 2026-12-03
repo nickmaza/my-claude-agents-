@@ -38,7 +38,8 @@ SPLAY = 7.0                                # degrees outward per side
 SOCKET_DEPTH = 12.0                        # tenon length inside the frame socket
 SOCKET_BLOCK = 14.0                        # how far the socket block sticks out behind the frame
 FIT = 0.25                                 # sliding clearance (total)
-PIN_D = 1.9                                # hole for a 1.75 mm filament pin
+PIN_D = 2.1                                # hole for a 1.75 mm filament pin (printed holes come out small)
+TRAY_FIT = 0.4                             # gap between the Pi tray's clips and the arm, per side
 ARM_STRAIGHT = 95.0                        # hinge to ear bend
 EAR_LEN, EAR_ANGLE = 30.0, 25.0            # bend down behind the ear
 STRAP_SLOT = (2.8, 11.0)                   # for a 10-12 mm elastic strap
@@ -148,7 +149,7 @@ def arm():
 
 def pi_tray():
     """Arm-local, for the LEFT arm: plate on the outer (-X) side, clips around the arm."""
-    hw, hh, g = ARM_W / 2, ARM_H / 2, 0.15
+    hw, hh, g = ARM_W / 2, ARM_H / 2, TRAY_FIT
     x_in = -hw - g
     z0, z1 = TRAY_START, TRAY_START + TRAY_LEN
     hy = PI_H / 2 + 2
@@ -156,9 +157,9 @@ def pi_tray():
     for zs in ((14, 26), (38, 50), (60, 72)):
         for sy in (-1, 1):
             y_a, y_b = sorted((sy * (hh + g), sy * (hh + g + 2)))
-            t = t.union(box(x_in, hw + 0.9, y_a, y_b, *zs))                 # rail
+            t = t.union(box(x_in, hw + g + 1.0, y_a, y_b, *zs))             # rail
             y_c, y_d = sorted((sy * (hh - 0.6), sy * (hh + g)))
-            t = t.union(box(hw + g, hw + 0.9, y_c, y_d, *zs))               # snap lip
+            t = t.union(box(hw + g, hw + g + 1.0, y_c, y_d, *zs))           # snap lip
     pz0 = z0 + 2
     for dz in (0, PI_HOLES[0]):
         for dy in (-PI_HOLES[1] / 2, PI_HOLES[1] / 2):
